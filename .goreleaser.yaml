@@ -1,0 +1,95 @@
+version: 2
+
+project_name: starsurge
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: starsurge
+    main: ./cmd/starsurge
+    binary: starsurge
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.ShortCommit}}
+      - -X main.date={{.Date}}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^ci:"
+      - "^chore:"
+      - "Merge pull request"
+      - "Merge branch"
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
+      order: 0
+    - title: Bug Fixes
+      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
+      order: 1
+    - title: Performance
+      regexp: '^.*?perf(\([[:word:]]+\))??!?:.+$'
+      order: 2
+    - title: Others
+      order: 999
+
+# Ready to enable once xLillium/homebrew-tap and xLillium/scoop-bucket repos are created:
+#
+# brews:
+#   - name: starsurge
+#     repository:
+#       owner: xLillium
+#       name: homebrew-tap
+#       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+#     homepage: https://github.com/xLillium/starsurge
+#     description: Single-binary GitHub breakout radar & daily release digest CLI
+#     license: MIT
+#     test: |
+#       system "#{bin}/starsurge", "version"
+#
+# scoops:
+#   - name: starsurge
+#     repository:
+#       owner: xLillium
+#       name: scoop-bucket
+#       token: "{{ .Env.SCOOP_BUCKET_GITHUB_TOKEN }}"
+#     homepage: https://github.com/xLillium/starsurge
+#     description: Single-binary GitHub breakout radar & daily release digest CLI
+#     license: MIT
