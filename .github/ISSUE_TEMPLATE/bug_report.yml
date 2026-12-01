@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report an unexpected behavior, crash, or regression in StarSurge
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug! Please include enough detail to reproduce it.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, flags, and anonymized config snippet.
+      placeholder: |
+        1. Run `starsurge init --preset ai-agents`
+        2. Run `starsurge run --dry-run --no-llm`
+        3. Observe error...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: StarSurge version
+      description: Output of `starsurge version`
+      placeholder: "starsurge v0.1.0 (commit ..., built ...)"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS
+        - Windows
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste any sanitized logs (make sure no tokens or webhook URLs are included).
+      render: text
