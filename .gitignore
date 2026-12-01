@@ -1,0 +1,28 @@
+# Binaries & release artifacts
+/starsurge
+/starsurge.exe
+dist/
+bin/
+
+# Test & coverage output
+coverage.out
+coverage.html
+*.test
+
+# Local secrets & runtime state
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.log
+reports/
+data/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
