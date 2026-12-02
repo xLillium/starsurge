@@ -1,0 +1,62 @@
+# AI agents
+# Find agent runtimes and tools that make model-driven workflows easier to evaluate.
+
+[general]
+# Relative paths use the data directory selected by the caller.
+report_dir = "reports"
+db_path = "starsurge.db"
+top_n = 7
+cooldown_days = 7
+track_days = 30
+hot_gain = 0.25
+hot_max = 5
+
+[sources]
+# Weekly feeds supplement the daily feeds. The search window is in days.
+trending_languages = ["python", "typescript"]
+trending_weekly_languages = ["python", "go"]
+new_repo_window_days = 21
+search_min_stars = 50
+search_topics = ["ai-agents", "agent-framework", "model-context-protocol"]
+search_keywords = ["agent runtime", "tool calling", "agent evaluation"]
+
+[filters]
+min_stars = 50
+max_inactive_days = 45
+min_fork_ratio = 0.0
+
+[relevance]
+# At least one primary match is needed. The last group adds bonus points.
+min_score = 4
+min_primary_score = 4
+
+[[relevance.groups]]
+name = "Agent execution"
+weight = 5
+primary = true
+words = ["agent runtime", "agent framework", "multi-agent", "agent orchestration"]
+
+[[relevance.groups]]
+name = "Tools and protocols"
+weight = 4
+words = ["model context protocol", "tool calling", "function calling", "agent tools"]
+
+[[relevance.groups]]
+name = "Evaluation and tracing"
+weight = 2
+primary = false
+words = ["trajectory evaluation", "agent benchmark", "tracing", "replay"]
+
+[releases]
+# Watch stable releases of these repositories, independently of discovery.
+include_prereleases = false
+max_per_repo = 3
+watchlist = ["langchain-ai/langgraph", "microsoft/autogen", "modelcontextprotocol/python-sdk"]
+
+[llm]
+# To enable summaries, list your configured providers in preference order.
+providers = []
+
+[notify.markdown]
+enabled = true
+stdout = false

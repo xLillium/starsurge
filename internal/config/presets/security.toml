@@ -1,0 +1,62 @@
+# Security engineering
+# Watch defensive tooling for dependency review, cloud configuration and artifact verification.
+
+[general]
+# Relative paths use the data directory selected by the caller.
+report_dir = "reports"
+db_path = "starsurge.db"
+top_n = 6
+cooldown_days = 7
+track_days = 30
+hot_gain = 0.25
+hot_max = 5
+
+[sources]
+# Weekly feeds supplement the daily feeds. The search window is in days.
+trending_languages = ["go", "python"]
+trending_weekly_languages = ["rust", "go"]
+new_repo_window_days = 30
+search_min_stars = 25
+search_topics = ["software-supply-chain", "sbom", "cloud-security"]
+search_keywords = ["artifact signing", "dependency auditing", "policy as code"]
+
+[filters]
+min_stars = 25
+max_inactive_days = 90
+min_fork_ratio = 0.0
+
+[relevance]
+# At least one primary match is needed. The last group adds bonus points.
+min_score = 4
+min_primary_score = 4
+
+[[relevance.groups]]
+name = "Supply chain assurance"
+weight = 5
+primary = true
+words = ["sbom", "artifact signing", "dependency scanning", "build provenance"]
+
+[[relevance.groups]]
+name = "Configuration analysis"
+weight = 4
+words = ["policy as code", "misconfiguration", "infrastructure scanning", "secret scanning"]
+
+[[relevance.groups]]
+name = "Reporting standards"
+weight = 2
+primary = false
+words = ["sarif", "cyclonedx", "spdx", "vex"]
+
+[releases]
+# Watch stable releases of these repositories, independently of discovery.
+include_prereleases = false
+max_per_repo = 3
+watchlist = ["aquasecurity/trivy", "sigstore/cosign", "anchore/syft"]
+
+[llm]
+# To enable summaries, list your configured providers in preference order.
+providers = []
+
+[notify.markdown]
+enabled = true
+stdout = false

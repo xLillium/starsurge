@@ -1,0 +1,62 @@
+# Developer tools
+# Follow tools that shorten the edit, build and test cycle for software teams.
+
+[general]
+# Relative paths use the data directory selected by the caller.
+report_dir = "reports"
+db_path = "starsurge.db"
+top_n = 8
+cooldown_days = 7
+track_days = 30
+hot_gain = 0.25
+hot_max = 5
+
+[sources]
+# Weekly feeds supplement the daily feeds. The search window is in days.
+trending_languages = ["go", "typescript", "rust"]
+trending_weekly_languages = ["go", "typescript"]
+new_repo_window_days = 30
+search_min_stars = 40
+search_topics = ["developer-tools", "build-system", "language-server"]
+search_keywords = ["incremental build", "test runner", "developer CLI"]
+
+[filters]
+min_stars = 40
+max_inactive_days = 60
+min_fork_ratio = 0.0
+
+[relevance]
+# At least one primary match is needed. The last group adds bonus points.
+min_score = 4
+min_primary_score = 4
+
+[[relevance.groups]]
+name = "Build and test"
+weight = 5
+primary = true
+words = ["build system", "incremental build", "test runner", "build cache"]
+
+[[relevance.groups]]
+name = "Editor and terminal"
+weight = 4
+words = ["language server", "developer cli", "code formatter", "debug adapter"]
+
+[[relevance.groups]]
+name = "Team workflows"
+weight = 2
+primary = false
+words = ["pre-commit", "monorepo", "continuous integration", "reproducible builds"]
+
+[releases]
+# Watch stable releases of these repositories, independently of discovery.
+include_prereleases = false
+max_per_repo = 3
+watchlist = ["astral-sh/uv", "biomejs/biome", "jdx/mise"]
+
+[llm]
+# To enable summaries, list your configured providers in preference order.
+providers = []
+
+[notify.markdown]
+enabled = true
+stdout = false
