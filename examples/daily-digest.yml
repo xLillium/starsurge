@@ -1,0 +1,64 @@
+# Copy this file to `.github/workflows/daily-digest.yml` in your own repository
+# to run StarSurge daily for free on GitHub Actions.
+#
+# Configure repository secrets as needed for your enabled notifiers/LLM:
+#   - TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID
+#   - DISCORD_WEBHOOK_URL
+#   - SLACK_WEBHOOK_URL
+#   - OPENAI_API_KEY (optional; omit to use deterministic --no-llm digests)
+
+name: StarSurge Daily Digest
+
+on:
+  schedule:
+    # Runs daily at 07:30 UTC.
+    - cron: "30 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install StarSurge
+        run: CGO_ENABLED=0 go install github.com/xLillium/starsurge/cmd/starsurge@latest
+
+      - name: Restore StarSurge SQLite history
+        uses: actions/cache@v4
+        with:
+          path: .starsurge/starsurge.db*
+          key: starsurge-db-${{ github.run_id }}
+          restore-keys: |
+            starsurge-db-
+
+      - name: Initialize config if missing
+        run: |
+          if [ ! -f .starsurge/config.toml ]; then
+            starsurge init --preset ai-agents --config .starsurge/config.toml
+          fi
+
+      - name: Run daily digest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: starsurge run --config .starsurge/config.toml
+
+      - name: Upload Markdown report artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: starsurge-digest-${{ github.run_id }}
+          path: .starsurge/reports/*.md
+          retention-days: 30
