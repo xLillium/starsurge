@@ -131,14 +131,18 @@ func defaults() Config {
 		Releases: ReleasesConfig{MaxPerRepo: 3},
 		LLM: LLMConfig{
 			ClaudePath: "claude", CodexPath: "codex", GeminiPath: "gemini",
-			OpenAIBaseURL: "https://api.openai.com/v1", OpenAIAPIKeyEnv: "OPENAI_API_KEY",
-			TimeoutSeconds: 600, ReadmeChars: 3000, ReleaseChars: 1500,
+			OpenAIBaseURL:   "https://api.openai.com/v1",
+			OpenAIAPIKeyEnv: "OPENAI_API_KEY", //nolint:gosec // environment variable name, not a secret
+			TimeoutSeconds:  600, ReadmeChars: 3000, ReleaseChars: 1500,
 		},
 		Notify: NotifyConfig{
 			Markdown: MarkdownNotifyConfig{Enabled: &enabled},
-			Telegram: TelegramNotifyConfig{BotTokenEnv: "TELEGRAM_BOT_TOKEN", ChatIDEnv: "TELEGRAM_CHAT_ID"},
-			Discord:  WebhookNotifyConfig{WebhookURLEnv: "DISCORD_WEBHOOK_URL"},
-			Slack:    WebhookNotifyConfig{WebhookURLEnv: "SLACK_WEBHOOK_URL"},
+			Telegram: TelegramNotifyConfig{
+				BotTokenEnv: "TELEGRAM_BOT_TOKEN", //nolint:gosec // environment variable name, not a secret
+				ChatIDEnv:   "TELEGRAM_CHAT_ID",
+			},
+			Discord: WebhookNotifyConfig{WebhookURLEnv: "DISCORD_WEBHOOK_URL"},
+			Slack:   WebhookNotifyConfig{WebhookURLEnv: "SLACK_WEBHOOK_URL"},
 		},
 	}
 }
