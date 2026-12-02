@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+
+	"github.com/xLillium/starsurge/internal/cli"
 )
 
 // Build metadata injected at link time via -ldflags.
@@ -14,17 +18,15 @@ var (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && (args[0] == "version" || args[0] == "--version" || args[0] == "-v") {
-		if _, err := fmt.Fprintf(stdout, "starsurge %s (commit %s, built %s)\n", version, commit, date); err != nil {
-			return 1
-		}
-		return 0
-	}
-	if _, err := fmt.Fprintf(stderr, "starsurge %s: CLI commands are being initialized (try `starsurge version`)\n", version); err != nil {
+func run(stdout, stderr io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	build := cli.BuildInfo{Version: version, Commit: commit, Date: date}
+	if err := cli.Execute(ctx, build, stdout, stderr); err != nil {
+		fmt.Fprintln(stderr, "starsurge:", err) //nolint:errcheck // Already returning failure if stderr is unavailable.
 		return 1
 	}
 	return 0
