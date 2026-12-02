@@ -207,4 +207,12 @@ func TestPaths(t *testing.T) {
 	if p, err := DefaultDataDir(); err != nil || p != filepath.Join(dir, ".local", "share", "starsurge") {
 		t.Fatalf("fallback data dir = %q, %v", p, err)
 	}
+	mem := defaults()
+	mem.General.DBPath = ":memory:"
+	if err := mem.ResolvePaths(dir); err != nil || mem.General.DBPath != ":memory:" {
+		t.Fatalf("memory DSN altered: %q, %v", mem.General.DBPath, err)
+	}
+	if !(MarkdownNotifyConfig{}).IsEnabled() {
+		t.Fatal("zero MarkdownNotifyConfig should default to enabled")
+	}
 }

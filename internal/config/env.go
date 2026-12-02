@@ -26,13 +26,16 @@ func LoadEnv(path string) error {
 	type assignment struct{ key, value string }
 	var values []assignment
 	lineNumber := 0
-	for line := range strings.SplitSeq(string(data), "\n") {
+	content := strings.TrimPrefix(string(data), "\uFEFF")
+	for line := range strings.SplitSeq(content, "\n") {
 		lineNumber++
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
+		if strings.HasPrefix(line, "export") && len(line) > 6 && (line[6] == ' ' || line[6] == '\t') {
+			line = strings.TrimSpace(line[6:])
+		}
 		key, value, ok := strings.Cut(line, "=")
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		if !ok || !envName.MatchString(key) || strings.ContainsRune(value, 0) {

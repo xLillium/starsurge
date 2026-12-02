@@ -104,6 +104,9 @@ type MarkdownNotifyConfig struct {
 	Stdout  bool  `toml:"stdout"`
 }
 
+// IsEnabled reports whether Markdown file delivery is enabled (defaults to true).
+func (m MarkdownNotifyConfig) IsEnabled() bool { return m.Enabled == nil || *m.Enabled }
+
 // TelegramNotifyConfig names the environment variables for Telegram delivery.
 type TelegramNotifyConfig struct {
 	Enabled     bool   `toml:"enabled"`

@@ -3,7 +3,12 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+func isMemoryOrURI(path string) bool {
+	return path == ":memory:" || strings.HasPrefix(path, "file:")
+}
 
 func xdgDir(variable string, fallback string) (string, error) {
 	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
@@ -33,7 +38,8 @@ func DefaultDataDir() (string, error) {
 // ResolvePaths makes relative storage paths absolute using baseDir, which
 // defaults to DefaultDataDir. It does not create the files or directories.
 func (c *Config) ResolvePaths(baseDir string) error {
-	if filepath.IsAbs(c.General.DBPath) && filepath.IsAbs(c.General.ReportDir) {
+	dbAbs := filepath.IsAbs(c.General.DBPath) || isMemoryOrURI(c.General.DBPath)
+	if dbAbs && filepath.IsAbs(c.General.ReportDir) {
 		return nil
 	}
 	if baseDir == "" {
@@ -47,7 +53,7 @@ func (c *Config) ResolvePaths(baseDir string) error {
 	if err != nil {
 		return err
 	}
-	if !filepath.IsAbs(c.General.DBPath) {
+	if !dbAbs {
 		c.General.DBPath = filepath.Join(baseDir, c.General.DBPath)
 	}
 	if !filepath.IsAbs(c.General.ReportDir) {
