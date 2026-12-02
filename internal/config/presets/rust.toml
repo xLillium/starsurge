@@ -1,0 +1,62 @@
+# Rust
+# Track Rust libraries and tools with active maintainers and practical systems applications.
+
+[general]
+# Relative paths use the data directory selected by the caller.
+report_dir = "reports"
+db_path = "starsurge.db"
+top_n = 10
+cooldown_days = 7
+track_days = 30
+hot_gain = 0.25
+hot_max = 5
+
+[sources]
+# Weekly feeds supplement the daily feeds. The search window is in days.
+trending_languages = ["rust"]
+trending_weekly_languages = ["rust"]
+new_repo_window_days = 45
+search_min_stars = 30
+search_topics = ["rust-lang", "cargo-plugin", "no-std", "async-rust"]
+search_keywords = ["cargo subcommand", "embedded rust", "async runtime"]
+
+[filters]
+min_stars = 30
+max_inactive_days = 90
+min_fork_ratio = 0.0
+
+[relevance]
+# At least one primary match is needed. The last group adds bonus points.
+min_score = 4
+min_primary_score = 4
+
+[[relevance.groups]]
+name = "Rust ecosystem"
+weight = 5
+primary = true
+words = ["rust", "cargo", "rustc", "trait implementation"]
+
+[[relevance.groups]]
+name = "Systems programming"
+weight = 4
+words = ["no_std", "embedded-hal", "async runtime", "zero-copy"]
+
+[[relevance.groups]]
+name = "Library quality"
+weight = 2
+primary = false
+words = ["msrv", "criterion", "miri", "property testing"]
+
+[releases]
+# Watch stable releases of these repositories, independently of discovery.
+include_prereleases = false
+max_per_repo = 3
+watchlist = ["rust-lang/rust", "tokio-rs/tokio", "rust-lang/rust-analyzer"]
+
+[llm]
+# To enable summaries, list your configured providers in preference order.
+providers = []
+
+[notify.markdown]
+enabled = true
+stdout = false
