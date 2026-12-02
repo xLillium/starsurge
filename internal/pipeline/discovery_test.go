@@ -29,11 +29,13 @@ func TestRecoverableGitHubErrors(t *testing.T) {
 	for _, key := range []string{"repo org/deleted", "readme org/tool", "releases 5 org/deleted"} {
 		f.g.fail[key] = github.ErrNotFound
 	}
-	res := f.run(t, Options{NoLLM: true, DryRun: true})
+	res := f.run(t, Options{DryRun: true})
 	if len(res.Warnings) != 5 || res.Picks != 3 || res.Releases != 1 || strings.Contains(res.Markdown, "not found") {
 		t.Fatalf("partial results: %+v", res)
 	}
-	requireContains(t, res.Markdown, "GitHub Trending 24h", "GitHub Trending 7d avg", "since creation avg")
+	// With NoLLM=true, README fetches are skipped cleanly.
+	resNoLLM := f.run(t, Options{NoLLM: true, DryRun: true})
+	requireContains(t, resNoLLM.Markdown, "GitHub Trending 24h", "GitHub Trending 7d avg", "since creation avg")
 }
 
 func TestSearchHitsSurviveEarlyEnrichmentLimit(t *testing.T) {

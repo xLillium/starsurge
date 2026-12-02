@@ -8,7 +8,7 @@ db_path = "starsurge.db"
 top_n = 8
 cooldown_days = 7
 track_days = 30
-hot_gain = 0.25
+hot_gain = 150 # stars/day threshold for Still Surging during cooldown
 hot_max = 5
 
 [sources]
@@ -23,7 +23,7 @@ search_keywords = ["incremental build", "test runner", "developer CLI"]
 [filters]
 min_stars = 40
 max_inactive_days = 60
-min_fork_ratio = 0.0
+min_fork_ratio = 0.01
 
 [relevance]
 # At least one primary match is needed. The last group adds bonus points.

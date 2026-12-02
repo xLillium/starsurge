@@ -76,6 +76,9 @@ func (a *app) run(ctx context.Context, cfg *config.Config, opts pipeline.Options
 				return path, local.Send(ctx, day, markdown)
 			}
 		} else {
+			if tg, isTG := dest.(*notify.TelegramNotifier); isTG && tg.Logger == nil {
+				tg.Logger = runner.Logger
+			}
 			runner.Notifiers = append(runner.Notifiers, dest)
 		}
 	}

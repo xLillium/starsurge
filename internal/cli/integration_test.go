@@ -310,7 +310,7 @@ func TestTelegramDiscovery(t *testing.T) {
 			t.Error("unexpected Telegram request")
 		}
 		if updates.Add(1) <= 2 {
-			io.WriteString(w, `{"ok":true,"result":[{"message":{"chat":{"id":-123,"title":"Test room"}}}]}`)
+			io.WriteString(w, `{"ok":true,"result":[{"message":{"chat":{"id":-123,"title":"Test\u001b[31m room"}}}]}`)
 		} else {
 			io.WriteString(w, `{"ok":true,"result":[]}`)
 		}
@@ -319,20 +319,28 @@ func TestTelegramDiscovery(t *testing.T) {
 	f := setup(t, srv)
 	t.Setenv("TELEGRAM_BOT_TOKEN", key)
 	out, _ := f.success(t, "telegram", "discover", "--config", f.path)
-	if out != "TELEGRAM_CHAT_ID=-123  (Test room)\n" {
-		t.Fatal("unexpected discovery output with missing config")
+	if out != "TELEGRAM_CHAT_ID=-123  (Test [31m room)\n" {
+		t.Fatalf("unexpected discovery output: %q", out)
 	}
 	const custom = "STARSURGE_TEST_TG"
+	const untrusted = "STARSURGE_UNTRUSTED_CWD"
 	t.Setenv(custom, "")
+	t.Setenv(untrusted, "")
 	if err := os.Unsetenv(custom); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv(untrusted); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TELEGRAM_BOT_TOKEN", "")
 	write(t, f.path, "[notify.telegram]\nbot_token_env='"+custom+"'\n")
 	write(t, filepath.Join(f.dir, ".env"), custom+"="+key)
-	write(t, ".env", custom+"=cwd-env-is-lower-priority")
+	write(t, ".env", untrusted+"=should-never-load")
 	out, _ = f.success(t, "telegram", "discover", "--config", f.path)
 	has(t, out, "TELEGRAM_CHAT_ID=-123")
+	if os.Getenv(untrusted) != "" {
+		t.Fatal("loaded untrusted CWD .env file")
+	}
 	if _, _, err := f.exec(t, "telegram", "discover", "--config", f.path); err == nil || !strings.Contains(err.Error(), "message the bot first") {
 		t.Fatal("expected instructions for empty chat list")
 	}

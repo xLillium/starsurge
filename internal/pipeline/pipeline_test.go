@@ -213,7 +213,7 @@ func TestDailyPipeline(t *testing.T) {
 	}
 	requireContains(t, res.Markdown, "## Breakout Picks\n\n- [org/weekly]", "## Still Surging\n\n- [org/tool]", "+50.0/day", "local history")
 	count := len(f.g.calls)
-	if !slices.Equal(f.g.calls[count-3:], []string{"readme org/weekly", "releases 5 org/weekly", "releases 5 org/tool"}) {
+	if !slices.Equal(f.g.calls[count-2:], []string{"releases 5 org/weekly", "releases 5 org/tool"}) {
 		t.Fatalf("day two calls: %v", f.g.calls)
 	}
 	res = f.run(t, Options{})

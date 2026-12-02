@@ -126,7 +126,7 @@ func defaults() Config {
 	return Config{
 		General: GeneralConfig{
 			ReportDir: "reports", DBPath: "starsurge.db", TopN: 10,
-			CooldownDays: 7, HotGain: 0.25, TrackDays: 30, HotMax: 5,
+			CooldownDays: 7, HotGain: 150, TrackDays: 30, HotMax: 5,
 		},
 		Sources:  SourcesConfig{NewRepoWindowDays: 30},
 		Releases: ReleasesConfig{MaxPerRepo: 3},

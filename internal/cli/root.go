@@ -109,15 +109,6 @@ func loadConfigAndEnv(cfgFlag string) (*config.Config, string, error) {
 	if err = config.LoadEnv(filepath.Join(dir, ".env")); err != nil {
 		return nil, path, err
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, path, err
-	}
-	if cwd != dir {
-		if err = config.LoadEnv(".env"); err != nil {
-			return nil, path, err
-		}
-	}
 	cfg, err := config.Load(path)
 	if err != nil {
 		var fileErr *fs.PathError
@@ -127,7 +118,11 @@ func loadConfigAndEnv(cfgFlag string) (*config.Config, string, error) {
 		// Parser and validation errors can quote credentials pasted into TOML.
 		return nil, path, fmt.Errorf("%s: invalid TOML or configuration values", path)
 	}
-	return cfg, path, cfg.ResolvePaths(dir)
+	baseDir := ""
+	if cfgFlag != "" {
+		baseDir = dir
+	}
+	return cfg, path, cfg.ResolvePaths(baseDir)
 }
 
 func (a *app) initCommand() *cobra.Command {

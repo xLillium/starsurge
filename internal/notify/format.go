@@ -10,7 +10,8 @@ import (
 // TelegramMaxRunes leaves room below Telegram's message length limit.
 const TelegramMaxRunes = 4000
 
-// ChunkLines groups complete lines, splitting oversized lines at rune boundaries.
+// ChunkLines groups complete lines, splitting oversized lines at rune boundaries,
+// and never emits empty or whitespace-only chunks.
 func ChunkLines(lines []string, maxRunes int) []string {
 	if maxRunes <= 0 {
 		maxRunes = TelegramMaxRunes
@@ -19,20 +20,37 @@ func ChunkLines(lines []string, maxRunes int) []string {
 	var pending strings.Builder
 	size := 0
 	hasLine := false
+	flush := func() {
+		if hasLine && strings.TrimSpace(pending.String()) != "" {
+			chunks = append(chunks, pending.String())
+		}
+		pending.Reset()
+		size, hasLine = 0, false
+	}
 	for _, line := range lines {
+		if !hasLine && strings.TrimSpace(line) == "" {
+			continue
+		}
 		n := utf8.RuneCountInString(line)
 		if hasLine && n+1 > maxRunes-size {
-			chunks = append(chunks, pending.String())
-			pending.Reset()
-			size, hasLine = 0, false
+			flush()
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
 		}
 		if n > maxRunes {
 			runes := []rune(line)
 			for len(runes) > maxRunes {
-				chunks = append(chunks, string(runes[:maxRunes]))
+				part := string(runes[:maxRunes])
+				if strings.TrimSpace(part) != "" {
+					chunks = append(chunks, part)
+				}
 				runes = runes[maxRunes:]
 			}
 			line, n = string(runes), len(runes)
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
 		}
 		if hasLine {
 			pending.WriteByte('\n')
@@ -42,12 +60,7 @@ func ChunkLines(lines []string, maxRunes int) []string {
 		size += n
 		hasLine = true
 	}
-	if hasLine {
-		chunks = append(chunks, pending.String())
-	}
-	for len(chunks) > 0 && strings.TrimSpace(chunks[len(chunks)-1]) == "" {
-		chunks = chunks[:len(chunks)-1]
-	}
+	flush()
 	return chunks
 }
 
@@ -57,7 +70,7 @@ var (
 )
 
 const (
-	linkPattern = `\[([^\]\n]+)\]\((?:<(https?://[^<>\n]+)>|(https?://[^()\s<>]+))\)`
+	linkPattern = `\[((?:\\.|[^\]\\\n])+)\]\((?:<(https?://[^<>\n]+)>|(https?://[^()\s<>]+))\)`
 	boldPattern = `\*\*(.+?)\*\*`
 )
 
@@ -66,7 +79,44 @@ var (
 	linkToken   = regexp.MustCompile(linkPattern)
 	boldToken   = regexp.MustCompile(boldPattern)
 	slackEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	unescapeMD  = strings.NewReplacer(
+		`\\`, `\`, `\[`, `[`, `\]`, `]`, `\*`, `*`, `\_`, `_`, "\\`", "`", `\~`, `~`, `\|`, `|`,
+	)
+	unescapeEntities = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">")
 )
+
+func unescapeText(s string) string {
+	return unescapeEntities.Replace(unescapeMD.Replace(s))
+}
+
+// splitCodeSpans splits a line on unescaped backticks so escaped \` stays literal.
+func splitCodeSpans(line string) []string {
+	var spans []string
+	var cur strings.Builder
+	inCode := false
+	for i := 0; i < len(line); i++ {
+		if !inCode && line[i] == '\\' && i+1 < len(line) && line[i+1] == '`' {
+			cur.WriteString("\\`")
+			i++
+			continue
+		}
+		if line[i] == '`' {
+			spans = append(spans, cur.String())
+			cur.Reset()
+			inCode = !inCode
+			continue
+		}
+		cur.WriteByte(line[i])
+	}
+	spans = append(spans, cur.String())
+	if inCode && len(spans) >= 2 {
+		// Unclosed backtick: merge back as literal text.
+		last := spans[len(spans)-1]
+		spans = spans[:len(spans)-1]
+		spans[len(spans)-1] += "`" + last
+	}
+	return spans
+}
 
 type markup struct {
 	escape func(string) string
@@ -75,7 +125,7 @@ type markup struct {
 }
 
 var telegramMarkup = markup{
-	escape: html.EscapeString,
+	escape: func(s string) string { return html.EscapeString(unescapeText(s)) },
 	link: func(dest, label string) string {
 		return `<a href="` + html.EscapeString(strings.ReplaceAll(dest, `"`, "%22")) + `">` + label + "</a>"
 	},
@@ -83,7 +133,7 @@ var telegramMarkup = markup{
 }
 
 var slackMarkup = markup{
-	escape: slackEscape.Replace,
+	escape: func(s string) string { return slackEscape.Replace(unescapeText(s)) },
 	link: func(dest, label string) string {
 		return "<" + slackEscape.Replace(strings.ReplaceAll(dest, "|", "%7C")) + "|" + label + ">"
 	},
@@ -116,13 +166,14 @@ func (m markup) inline(s string, tokens *regexp.Regexp) string {
 func MarkdownToHTML(markdown string) []string {
 	lines := strings.Split(markdown, "\n")
 	for i, line := range lines {
+		line = strings.TrimSuffix(line, "\r")
 		isHeading := heading.MatchString(line)
 		if isHeading {
 			line = heading.ReplaceAllString(line, "")
 		} else {
 			line = bullet.ReplaceAllString(line, "${1}• ")
 		}
-		spans := strings.Split(line, "`")
+		spans := splitCodeSpans(line)
 		for j, span := range spans {
 			switch {
 			case j%2 != 0:
@@ -145,11 +196,25 @@ func MarkdownToHTML(markdown string) []string {
 func MarkdownToSlack(markdown string) string {
 	lines := strings.Split(markdown, "\n")
 	for i, line := range lines {
-		if heading.MatchString(line) {
-			line = strings.ReplaceAll(heading.ReplaceAllString(line, ""), "**", "")
-			lines[i] = "*" + slackMarkup.inline(line, linkToken) + "*"
-		} else {
-			lines[i] = slackMarkup.inline(line, inlineToken)
+		line = strings.TrimSuffix(line, "\r")
+		isHeading := heading.MatchString(line)
+		if isHeading {
+			line = heading.ReplaceAllString(line, "")
+		}
+		spans := splitCodeSpans(line)
+		for j, span := range spans {
+			switch {
+			case j%2 != 0:
+				spans[j] = "`" + slackEscape.Replace(span) + "`"
+			case isHeading:
+				spans[j] = slackMarkup.inline(strings.ReplaceAll(span, "**", ""), linkToken)
+			default:
+				spans[j] = slackMarkup.inline(span, inlineToken)
+			}
+		}
+		lines[i] = strings.Join(spans, "")
+		if isHeading {
+			lines[i] = "*" + lines[i] + "*"
 		}
 	}
 	return strings.Join(lines, "\n")

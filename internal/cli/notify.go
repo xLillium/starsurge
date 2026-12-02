@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -69,8 +70,12 @@ func (a *app) testNotifiers(cmd *cobra.Command, _ []string) error {
 func (a *app) discover(cmd *cobra.Command, _ []string) error {
 	cfg, path, err := loadConfigAndEnv(a.configFlag)
 	name := "TELEGRAM_BOT_TOKEN"
+	chatIDEnv := "TELEGRAM_CHAT_ID"
 	if err == nil {
 		name = cfg.Notify.Telegram.BotTokenEnv
+		if envName.MatchString(cfg.Notify.Telegram.ChatIDEnv) {
+			chatIDEnv = cfg.Notify.Telegram.ChatIDEnv
+		}
 	} else {
 		var fileErr *fs.PathError
 		if !errors.As(err, &fileErr) || fileErr.Path != path || !errors.Is(err, fs.ErrNotExist) {
@@ -93,8 +98,14 @@ func (a *app) discover(cmd *cobra.Command, _ []string) error {
 		return errors.New("no Telegram chats found: message the bot first, then run discover again")
 	}
 	for _, chat := range chats {
-		label := strings.Join(strings.Fields(chat.Label), " ")
-		if _, err := fmt.Fprintf(a.Stdout, "TELEGRAM_CHAT_ID=%d  (%s)\n", chat.ID, label); err != nil {
+		clean := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, chat.Label)
+		label := strings.Join(strings.Fields(clean), " ")
+		if _, err := fmt.Fprintf(a.Stdout, "%s=%d  (%s)\n", chatIDEnv, chat.ID, label); err != nil {
 			return err
 		}
 	}

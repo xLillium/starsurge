@@ -113,8 +113,10 @@ func (r Runner) Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 	picks, hot := selectRepos(eligible, recent, r.Config.General)
 	res.Picks, res.Hot = len(picks), len(hot)
-	if err = r.readmes(ctx, res, picks); err != nil {
-		return res, err
+	if !opts.NoLLM && len(r.Providers) > 0 && len(picks) > 0 {
+		if err = r.readmes(ctx, res, picks); err != nil {
+			return res, err
+		}
 	}
 	releases, err := r.releases(ctx, res, now)
 	if err != nil {
@@ -172,7 +174,11 @@ func (r Runner) digest(ctx context.Context, res *Result, in llm.DigestInput, noL
 		res.Markdown = llm.FallbackDigest(in)
 	}
 	if len(res.Warnings) > 0 {
-		res.Markdown += "\n\n## Warnings\n- " + strings.Join(res.Warnings, "\n- ")
+		cleaned := make([]string, len(res.Warnings))
+		for i, w := range res.Warnings {
+			cleaned[i] = strings.Join(strings.Fields(w), " ")
+		}
+		res.Markdown = strings.TrimRight(res.Markdown, "\n") + "\n\n## Warnings\n- " + strings.Join(cleaned, "\n- ") + "\n"
 	}
 	return ctx.Err()
 }

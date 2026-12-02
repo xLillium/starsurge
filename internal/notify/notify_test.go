@@ -197,13 +197,25 @@ func TestFormatting(t *testing.T) {
 		"<b>Digest <code>&lt;code&gt;</code></b>",
 		`  • <b>bold</b> &amp; <a href="https://x/a(b)?q=%22&amp;v=1"><b>link</b></a>`,
 		"• <code>[x](https://x) **bold** &amp;</code> [bad](ftp://x)",
-		`<b><a href="https://x/repo">repo</a></b> &lt;script&gt;`, "<code>unclosed</code>", "next",
+		`<b><a href="https://x/repo">repo</a></b> &lt;script&gt;`, "`unclosed", "next",
 	}
 	if got := MarkdownToHTML(input); !reflect.DeepEqual(got, html) {
 		t.Errorf("got %q, want %q", got, html)
 	}
-	if got := MarkdownToSlack("## **Title**\n**[go](https://x)** [link](<https://x/y(v)>) <!channel>"); got != "*Title*\n*<https://x|go>* <https://x/y(v)|link> &lt;!channel&gt;" {
+	if got := MarkdownToSlack("## **Title**\n**[go](https://x)** [link](<https://x/y(v)>) `**code**` <!channel>"); got != "*Title*\n*<https://x|go>* <https://x/y(v)|link> `**code**` &lt;!channel&gt;" {
 		t.Error(got)
+	}
+	// FallbackDigest escaped links and entities must not break links or double-escape.
+	fallback := "- [org/my\\_repo v1 — \\[beta\\] A &amp; B](<https://github.com/org/repo>) — Use \\`go\\` &amp; &lt;v2&gt;"
+	gotHTML := MarkdownToHTML(fallback)[0]
+	wantHTML := `• <a href="https://github.com/org/repo">org/my_repo v1 — [beta] A &amp; B</a> — Use ` + "`go`" + ` &amp; &lt;v2&gt;`
+	if gotHTML != wantHTML {
+		t.Errorf("fallback HTML = %q, want %q", gotHTML, wantHTML)
+	}
+	gotSlack := MarkdownToSlack(fallback)
+	wantSlack := "- <https://github.com/org/repo|org/my_repo v1 — [beta] A &amp; B> — Use `go` &amp; &lt;v2&gt;"
+	if gotSlack != wantSlack {
+		t.Errorf("fallback Slack = %q, want %q", gotSlack, wantSlack)
 	}
 }
 
@@ -214,7 +226,10 @@ func TestChunkLines(t *testing.T) {
 		want  []string
 	}{
 		{[]string{"a", "", "b"}, 4, []string{"a\n\nb"}},
-		{[]string{"", "a", "", "b"}, 4, []string{"\na\n", "b"}},
+		{[]string{"", "a", "", "b"}, 4, []string{"a\n\nb"}},
+		{[]string{"aa", "", "bb"}, 2, []string{"aa", "bb"}},
+		{[]string{"", "xxxxx"}, 3, []string{"xxx", "xx"}},
+		{[]string{"", "", "a"}, 2, []string{"a"}},
 		{[]string{"界🪐界🪐界", "a", "     "}, 2, []string{"界🪐", "界🪐", "界", "a"}},
 		{[]string{"ab", "c"}, 0, []string{"ab\nc"}},
 		{nil, 2, nil},
