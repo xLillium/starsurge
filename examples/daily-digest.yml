@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: starsurge-daily-digest-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   digest:
     runs-on: ubuntu-latest
@@ -40,9 +44,24 @@ jobs:
             starsurge-db-
 
       - name: Initialize config if missing
+        env:
+          HAS_TELEGRAM: ${{ secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHAT_ID != '' }}
+          HAS_DISCORD: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
+          HAS_SLACK: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
         run: |
           if [ ! -f .starsurge/config.toml ]; then
             starsurge init --preset ai-agents --config .starsurge/config.toml
+            # Enable remote notifiers automatically when their secrets are configured.
+            # Commit your own .starsurge/config.toml to customize presets, watchlists, or [llm].
+            if [ "$HAS_TELEGRAM" = "true" ]; then
+              printf '\n[notify.telegram]\nenabled = true\n' >> .starsurge/config.toml
+            fi
+            if [ "$HAS_DISCORD" = "true" ]; then
+              printf '\n[notify.discord]\nenabled = true\n' >> .starsurge/config.toml
+            fi
+            if [ "$HAS_SLACK" = "true" ]; then
+              printf '\n[notify.slack]\nenabled = true\n' >> .starsurge/config.toml
+            fi
           fi
 
       - name: Run daily digest

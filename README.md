@@ -40,12 +40,12 @@ CGO_ENABLED=0 go install github.com/xLillium/starsurge/cmd/starsurge@latest
 ### GitHub Releases
 Download the prebuilt static archive (`.tar.gz` for Linux/macOS, `.zip` for Windows) and verify with `checksums.txt` from the [Releases page](https://github.com/xLillium/starsurge/releases).
 
-### Homebrew (macOS / Linux) *(tap ready in `.goreleaser.yaml`)*
+### Homebrew (macOS / Linux) *(planned — publisher ready in `.goreleaser.yaml`)*
 ```bash
 brew install xLillium/tap/starsurge
 ```
 
-### Scoop (Windows) *(bucket ready in `.goreleaser.yaml`)*
+### Scoop (Windows) *(planned — publisher ready in `.goreleaser.yaml`)*
 ```powershell
 scoop bucket add xLillium https://github.com/xLillium/scoop-bucket
 scoop install starsurge
@@ -183,7 +183,7 @@ Copy [examples/daily-digest.yml](examples/daily-digest.yml) into `.github/workfl
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-task.ps1 -Time 08:30
 ```
-Installs an interactive daily task plus a logon catch-up trigger (StarSurge's idempotency guard ensures at most one digest per UTC day, and child CLIs run with `CREATE_NO_WINDOW`). Remove anytime with `-Uninstall`.
+Installs an interactive daily task plus a logon catch-up trigger (StarSurge skips previously completed same-day runs automatically, and child CLIs run with `CREATE_NO_WINDOW`). Remove anytime with `-Uninstall`.
 
 ### Option 3: Linux (`systemd` user timer or `cron`)
 Install [examples/systemd/starsurge.service](examples/systemd/starsurge.service) and [examples/systemd/starsurge.timer](examples/systemd/starsurge.timer) to `~/.config/systemd/user/`, then:
@@ -208,9 +208,9 @@ launchctl load ~/Library/LaunchAgents/com.xlillium.starsurge.plist
 
 StarSurge ingests untrusted public GitHub metadata, READMEs, and release notes. Defense-in-depth protections include:
 
-1. **Prompt-injection boundaries** — Untrusted text is sanitized (HTML comments, raw tags, badges, ASCII controls, and invisible Unicode tag/bidi/zero-width runes stripped; UTF-8 rune-safe truncation) and serialized via Go `encoding/json` (escaping `<`, `>`, `&` to `\u003c`/`\u003e`/`\u0026`) inside explicit `<data>...</data>` delimiters.
-2. **Hardened CLI sandboxing** — Local LLM CLIs run in an empty, ephemeral temporary directory via `exec.CommandContext` with strict timeouts, OS-specific process-tree termination (`taskkill /T /F` + `CREATE_NO_WINDOW` on Windows; `Setpgid` + `SIGKILL` group kill on POSIX), prompts passed strictly over `stdin`, tools/MCP/hooks/extensions disabled, and a sanitized `cmd.Env` that strips GitHub, notifier, cloud, and cross-provider credentials.
-3. **Zero credential leakage** — `.env` is loaded only from the config directory (never an untrusted CWD). `gh auth token` is pinned to `--hostname github.com`. Remote notifiers reject non-loopback `http://` endpoints and HTTP redirects, and redact tokens/webhook URLs from all logs and error messages.
+1. **Prompt-injection boundaries** — README excerpts and release notes are sanitized (HTML comments, raw tags, badges, ASCII controls, and invisible Unicode tag/bidi/zero-width runes stripped; UTF-8 rune-safe truncation), and all repository metadata and excerpts are serialized via Go `encoding/json` (escaping `<`, `>`, `&` to `\u003c`/`\u003e`/`\u0026`) inside explicit `<data>...</data>` delimiters.
+2. **Hardened CLI execution** — Local LLM CLIs run in an empty, ephemeral temporary directory via `exec.CommandContext` with strict timeouts, OS-specific process-tree termination (`taskkill /T /F` + `CREATE_NO_WINDOW` on Windows; `Setpgid` + `SIGKILL` group kill on POSIX), prompts passed strictly over `stdin`, and per-provider lockdown flags (`claude`: `--tools "" --setting-sources "" --strict-mcp-config --no-session-persistence`; `codex`: `--ephemeral -s read-only --disable shell_tool/hooks/plugins/apps -c web_search="disabled"`; `gemini`: `--approval-mode default --extensions none` + ephemeral `GEMINI_CLI_SYSTEM_SETTINGS_PATH`). The child environment strips known GitHub, notifier, cloud, and cross-provider credential variables.
+3. **Credential hygiene** — `.env` is loaded only from the config directory (never an untrusted CWD). `gh auth token` is pinned to `--hostname github.com`. GitHub API requests strip `Authorization` on cross-origin or scheme-downgrade redirects. Remote notifiers reject non-loopback `http://` endpoints and HTTP redirects, and omit tokens/webhook URLs from logs and error messages.
 
 See [SECURITY.md](SECURITY.md) for the full threat model and vulnerability reporting instructions.
 

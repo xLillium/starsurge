@@ -23,6 +23,7 @@ if ([string]::IsNullOrWhiteSpace($Binary)) {
 if (-not (Test-Path $Binary)) {
     throw "StarSurge binary not found at '$Binary'."
 }
+$Binary = (Resolve-Path $Binary).Path
 
 $args = "run"
 if (-not [string]::IsNullOrWhiteSpace($Config)) {
