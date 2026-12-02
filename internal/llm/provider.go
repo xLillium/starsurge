@@ -121,7 +121,11 @@ func Generate(ctx context.Context, prompt string, providers []Provider) (text, p
 			}
 			err = errors.New("empty digest")
 		}
-		failures = append(failures, fmt.Errorf("%s: %w", p.Name(), err))
+		if strings.HasPrefix(err.Error(), p.Name()+":") || strings.HasPrefix(err.Error(), p.Name()+" ") {
+			failures = append(failures, err)
+		} else {
+			failures = append(failures, fmt.Errorf("%s: %w", p.Name(), err))
+		}
 	}
 	return "", "", errors.Join(failures...)
 }

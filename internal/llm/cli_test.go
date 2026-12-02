@@ -28,9 +28,12 @@ func TestMain(m *testing.M) {
 }
 
 type invocation struct {
-	Args        []string
-	Prompt, Dir string
-	Empty       bool
+	Args              []string
+	Prompt, Dir       string
+	Empty             bool
+	HasGitHubToken    bool
+	HasTelegramToken  bool
+	GeminiSettingsSet bool
 }
 
 func helperProcess(trace string) int {
@@ -62,7 +65,15 @@ func helperProcess(trace string) int {
 	if err != nil {
 		return 14
 	}
-	err = json.NewEncoder(f).Encode(invocation{args, string(data), dir, len(entries) == 0})
+	err = json.NewEncoder(f).Encode(invocation{
+		Args:              args,
+		Prompt:            string(data),
+		Dir:               dir,
+		Empty:             len(entries) == 0,
+		HasGitHubToken:    os.Getenv("GITHUB_TOKEN") != "",
+		HasTelegramToken:  os.Getenv("TELEGRAM_BOT_TOKEN") != "",
+		GeminiSettingsSet: os.Getenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH") != "",
+	})
 	if f.Close() != nil || err != nil {
 		return 15
 	}
@@ -130,6 +141,8 @@ func fixture(t *testing.T) (config.LLMConfig, string) {
 
 func TestHelperProcess(t *testing.T) {
 	cfg, trace := fixture(t)
+	t.Setenv("GITHUB_TOKEN", "ghp_should_not_leak")
+	t.Setenv("TELEGRAM_BOT_TOKEN", "123:should_not_leak")
 	providers, err := NewProviders(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +165,7 @@ func TestHelperProcess(t *testing.T) {
 		if e := dec.Decode(&call); e != nil {
 			t.Fatal(e)
 		}
-		if !call.Empty || call.Prompt != prompt || !strings.HasPrefix(filepath.Base(call.Dir), "starsurge-llm-") {
+		if !call.Empty || call.Prompt != prompt || !strings.HasPrefix(filepath.Base(call.Dir), "starsurge-llm-") || call.HasGitHubToken || call.HasTelegramToken {
 			t.Fatalf("%+v", call)
 		}
 		if _, e := os.Stat(call.Dir); !errors.Is(e, os.ErrNotExist) {
@@ -163,9 +176,17 @@ func TestHelperProcess(t *testing.T) {
 		case "claude":
 			want = []string{"-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--output-format", "text", "--model", "opus"}
 		case "codex":
-			want = []string{"exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", call.Dir, "-o", filepath.Join(call.Dir, "codex_last_message.txt"), "-m", "gpt", "-"}
+			want = []string{
+				"exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+				"--disable", "shell_tool", "--disable", "hooks", "--disable", "plugins", "--disable", "apps",
+				"-c", `web_search="disabled"`,
+				"-C", call.Dir, "-o", filepath.Join(call.Dir, "codex_last_message.txt"), "-m", "gpt", "-",
+			}
 		case "gemini":
-			want = []string{"-p", "", "--output-format", "text", "--approval-mode", "plan", "-m", "flash"}
+			want = []string{"-p", "", "--output-format", "text", "--approval-mode", "default", "--extensions", "none", "-m", "flash"}
+			if !call.GeminiSettingsSet {
+				t.Fatalf("gemini missing GEMINI_CLI_SYSTEM_SETTINGS_PATH")
+			}
 		}
 		if !slices.Equal(call.Args, want) {
 			t.Fatalf("%s argv: %#v; want %#v", p.Name(), call.Args, want)
@@ -290,9 +311,16 @@ func TestConfiguration(t *testing.T) {
 	if _, err := (cliProvider{name: name, path: missing}).Generate(t.Context(), "x"); err == nil {
 		t.Fatal("missing binary")
 	}
+	if _, err := (cliProvider{name: "claude", path: file, model: "--evil"}).Generate(t.Context(), "x"); err == nil {
+		t.Fatal("accepted flag-like model")
+	}
 	t.Setenv("PATH", binDir)
 	if got, err := ResolveBinary(name, ""); err != nil || got != file {
 		t.Fatal(got, err)
+	}
+	env := sanitizedEnv("claude", []string{"PATH=/bin", "OPENAI_API_KEY=sk", "GEMINI_API_KEY=gk", "ANTHROPIC_API_KEY=ak", "DISCORD_WEBHOOK_URL=u", "CUSTOM_SECRET=s"})
+	if slices.Contains(env, "OPENAI_API_KEY=sk") || slices.Contains(env, "GEMINI_API_KEY=gk") || slices.Contains(env, "DISCORD_WEBHOOK_URL=u") || slices.Contains(env, "CUSTOM_SECRET=s") || !slices.Contains(env, "ANTHROPIC_API_KEY=ak") {
+		t.Fatalf("unexpected sanitized env: %v", env)
 	}
 }
 

@@ -99,7 +99,14 @@ func TestChatErrors(t *testing.T) {
 	}
 	p.BaseURL = "https://" + secret + "@example.invalid"
 	check("base URL")
+	p.BaseURL = "http://api.example.com/v1"
+	check("loopback")
 	p.BaseURL = ""
+	p.APIKeyEnv = "sk-pasted-secret"
+	if _, err := p.Generate(t.Context(), "hi"); err == nil || strings.Contains(err.Error(), "sk-pasted-secret") {
+		t.Fatalf("invalid env var name leaked or accepted: %v", err)
+	}
+	p.APIKeyEnv = ""
 	p.HTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.String() != "https://api.openai.com/v1/chat/completions" {
 			t.Error(r.URL.Path)

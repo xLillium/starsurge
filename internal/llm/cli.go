@@ -17,6 +17,9 @@ import (
 
 const maxCLIOutput = 512 << 10
 const codexMessage = "codex_last_message.txt"
+const geminiSystemSettings = "gemini_system_settings.json"
+
+var validModelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
 type cliProvider struct {
 	name, path, model string
@@ -33,9 +36,14 @@ func (p cliProvider) args(dir string) []string {
 		args = []string{"-p", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--output-format", "text"}
 		modelFlag = "--model"
 	case "codex":
-		args = []string{"exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", dir, "-o", filepath.Join(dir, codexMessage)}
+		args = []string{
+			"exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+			"--disable", "shell_tool", "--disable", "hooks", "--disable", "plugins", "--disable", "apps",
+			"-c", `web_search="disabled"`,
+			"-C", dir, "-o", filepath.Join(dir, codexMessage),
+		}
 	case "gemini":
-		args = []string{"-p", "", "--output-format", "text", "--approval-mode", "plan"}
+		args = []string{"-p", "", "--output-format", "text", "--approval-mode", "default", "--extensions", "none"}
 	}
 	if p.model != "" {
 		args = append(args, modelFlag, p.model)
@@ -44,6 +52,52 @@ func (p cliProvider) args(dir string) []string {
 		args = append(args, "-")
 	}
 	return args
+}
+
+// sanitizedEnv strips StarSurge/GitHub/notifier and cross-provider secrets from
+// the inherited environment while keeping OS and the active CLI's own auth vars.
+func sanitizedEnv(provider string, base []string, extra ...string) []string {
+	out := make([]string, 0, len(base)+len(extra))
+	for _, kv := range base {
+		key, _, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		upper := strings.ToUpper(key)
+		if isBlockedEnv(provider, upper) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, extra...)
+}
+
+func isBlockedEnv(provider, upperKey string) bool {
+	switch upperKey {
+	case "GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+		"DISCORD_WEBHOOK_URL", "SLACK_WEBHOOK_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+		"AWS_SESSION_TOKEN", "GOOGLE_APPLICATION_CREDENTIALS":
+		return true
+	}
+	for _, prefix := range []string{"TELEGRAM_", "DISCORD_", "SLACK_", "AWS_"} {
+		if strings.HasPrefix(upperKey, prefix) {
+			return true
+		}
+	}
+	if strings.Contains(upperKey, "WEBHOOK") || strings.Contains(upperKey, "BOT_TOKEN") || strings.Contains(upperKey, "_SECRET") {
+		return true
+	}
+	// Prevent cross-provider API key exposure.
+	if provider != "claude" && strings.HasPrefix(upperKey, "ANTHROPIC_") {
+		return true
+	}
+	if provider != "codex" && upperKey == "OPENAI_API_KEY" {
+		return true
+	}
+	if provider != "gemini" && (upperKey == "GEMINI_API_KEY" || upperKey == "GOOGLE_API_KEY") {
+		return true
+	}
+	return false
 }
 
 // capture retains the first limit bytes for successful results and a separate
@@ -90,6 +144,9 @@ func diagnostic(c capture) string {
 }
 
 func (p cliProvider) Generate(ctx context.Context, prompt string) (out string, err error) {
+	if p.model != "" && !validModelName.MatchString(p.model) {
+		return "", fmt.Errorf("%s: invalid model name", p.name)
+	}
 	bin, err := ResolveBinary(p.name, p.path)
 	if err != nil {
 		return "", err
@@ -99,16 +156,30 @@ func (p cliProvider) Generate(ctx context.Context, prompt string) (out string, e
 		return "", fmt.Errorf("%s: cannot create temporary directory", p.name)
 	}
 	defer func() {
-		if e := os.RemoveAll(dir); e != nil && err == nil {
-			out = ""
-			err = fmt.Errorf("%s: cannot remove temporary directory", p.name)
-		}
+		// Best-effort cleanup so a transient AV/handle lock never discards a valid digest.
+		_ = os.RemoveAll(dir) //nolint:errcheck // best-effort temp cleanup
 	}()
+	var extraEnv []string
+	if p.name == "gemini" {
+		sf, sfErr := os.CreateTemp("", "starsurge-"+geminiSystemSettings+"-*")
+		if sfErr != nil {
+			return "", fmt.Errorf("%s: cannot create sandbox settings", p.name)
+		}
+		settingsPath := sf.Name()
+		defer func() { _ = os.Remove(settingsPath) }() //nolint:errcheck // best-effort temp cleanup
+		_, writeErr := sf.WriteString(`{"tools":{"core":[]},"mcpServers":{}}`)
+		closeErr := sf.Close()
+		if writeErr != nil || closeErr != nil {
+			return "", fmt.Errorf("%s: cannot write sandbox settings", p.name)
+		}
+		extraEnv = append(extraEnv, "GEMINI_CLI_SYSTEM_SETTINGS_PATH="+settingsPath)
+	}
 	runCtx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	// #nosec G204 -- executable explicitly selected by configuration, prompt only on stdin.
 	cmd := exec.CommandContext(runCtx, bin, p.args(dir)...)
 	cmd.Dir = dir
+	cmd.Env = sanitizedEnv(p.name, os.Environ(), extraEnv...)
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.WaitDelay = 2 * time.Second
 	applyProcAttr(cmd)

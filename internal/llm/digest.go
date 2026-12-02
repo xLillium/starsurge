@@ -49,7 +49,7 @@ func CleanMarkdown(text string, maxRunes int) string {
 	text = imageRE.ReplaceAllString(text, "")
 	text = tagRE.ReplaceAllString(text, "")
 	text = strings.Map(func(r rune) rune {
-		if r == 0x7f || (r < 0x20 && r != '\n' && r != '\t') {
+		if r == 0x7f || (r < 0x20 && r != '\n' && r != '\t') || isInvisibleControl(r) {
 			return -1
 		}
 		return r
@@ -59,6 +59,14 @@ func CleanMarkdown(text string, maxRunes int) string {
 		return string(runes[:maxRunes]) + "…"
 	}
 	return string(runes)
+}
+
+func isInvisibleControl(r rune) bool {
+	return (r >= 0xE0000 && r <= 0xE007F) || // Unicode tag characters
+		(r >= 0x202A && r <= 0x202E) || // Bidi overrides/embeddings
+		(r >= 0x2066 && r <= 0x2069) || // Bidi isolates
+		(r >= 0x200B && r <= 0x200F) || // Zero-width & LRM/RLM
+		r == 0xFEFF
 }
 
 type repoData struct {
@@ -149,7 +157,7 @@ func writePicks(b *strings.Builder, picks []*scoring.Candidate, details bool) in
 		}
 		count++
 		fmt.Fprintf(b, "- %s — %d stars (%+.1f/day)", link(inline(c.FullName, 200), c.URL()), c.Stars, c.Gain)
-		if source := inline(c.GainSource, 100); source != "" {
+		if source := inline(c.GainSource, 100); source != "" && !strings.EqualFold(source, "unknown") {
 			fmt.Fprintf(b, ", estimated from %s", source)
 		}
 		b.WriteString(".")

@@ -24,6 +24,9 @@ func TestCleanMarkdown(t *testing.T) {
 			t.Errorf("%q => %q; want %q", tc.in, got, tc.want)
 		}
 	}
+	if got := CleanMarkdown("hi\u202E\U000E0041\u200Bthere", 20); got != "hithere" {
+		t.Errorf("invisible controls survived: %q", got)
+	}
 }
 
 func TestPromptDataBoundary(t *testing.T) {

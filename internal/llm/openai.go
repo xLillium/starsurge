@@ -7,12 +7,29 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var validEnvVar = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func isLoopbackHost(host string) bool {
+	h := host
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		h = parsed
+	}
+	h = strings.Trim(strings.ToLower(h), "[]")
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
 
 // OpenAIProvider calls an OpenAI-compatible chat completions endpoint. An
 // optional HTTPClient supplies the transport without mutating a shared client.
@@ -36,6 +53,9 @@ func (p *OpenAIProvider) Generate(ctx context.Context, prompt string) (string, e
 	if keyEnv == "" {
 		keyEnv = "OPENAI_API_KEY"
 	}
+	if !validEnvVar.MatchString(keyEnv) {
+		return "", errors.New("openai: invalid API key environment variable name")
+	}
 	key := strings.TrimSpace(os.Getenv(keyEnv))
 	if key == "" {
 		return "", fmt.Errorf("openai: missing credential in %s", keyEnv)
@@ -47,6 +67,9 @@ func (p *OpenAIProvider) Generate(ctx context.Context, prompt string) (string, e
 	endpoint, err := url.Parse(base)
 	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
 		return "", errors.New("openai: invalid base URL")
+	}
+	if endpoint.Scheme == "http" && !isLoopbackHost(endpoint.Host) {
+		return "", errors.New("openai: plain HTTP base URL is allowed only for loopback hosts")
 	}
 	model := p.Model
 	if model == "" {
@@ -107,6 +130,9 @@ func (p *OpenAIProvider) Generate(ctx context.Context, prompt string) (string, e
 	const limit = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
+		if runCtx.Err() != nil {
+			return "", runCtx.Err()
+		}
 		return "", errors.New("openai: cannot read response")
 	}
 	if len(data) > limit {
