@@ -155,6 +155,9 @@ func (p cliProvider) Generate(ctx context.Context, prompt string) (out string, e
 	if err != nil {
 		return "", fmt.Errorf("%s: cannot create temporary directory", p.name)
 	}
+	if resolved, evalErr := filepath.EvalSymlinks(dir); evalErr == nil {
+		dir = resolved
+	}
 	defer func() {
 		// Best-effort cleanup so a transient AV/handle lock never discards a valid digest.
 		_ = os.RemoveAll(dir) //nolint:errcheck // best-effort temp cleanup
