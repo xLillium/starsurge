@@ -1,0 +1,10 @@
+[Unit]
+Description=Run StarSurge daily digest
+
+[Timer]
+OnCalendar=*-*-* 08:30:00
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
