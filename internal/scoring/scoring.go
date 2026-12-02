@@ -65,9 +65,13 @@ type PrevSnapshot struct {
 
 var separators = regexp.MustCompile(`[^a-z0-9]+`)
 
-// Normalize lowercases text and pads it with spaces for whole-term matching.
+// Normalize lowercases text and pads it with single spaces for whole-term matching.
 func Normalize(text string) string {
-	return " " + separators.ReplaceAllString(strings.ToLower(text), " ") + " "
+	cleaned := strings.TrimSpace(separators.ReplaceAllString(strings.ToLower(text), " "))
+	if cleaned == "" {
+		return " "
+	}
+	return " " + cleaned + " "
 }
 
 // Relevance sums the weights of distinct matching terms within each group.
@@ -142,12 +146,12 @@ func Evaluate(c *Candidate, filters config.FiltersConfig, rel config.RelevanceCo
 		return "below min stars"
 	case c.Relevance < rel.MinScore || c.PrimaryRelevance < rel.MinPrimaryScore:
 		return "off-topic"
-	case c.PushedAt != nil && now.Sub(*c.PushedAt) > time.Duration(filters.MaxInactiveDays)*24*time.Hour:
+	case filters.MaxInactiveDays > 0 && c.PushedAt != nil && now.Sub(*c.PushedAt) > time.Duration(filters.MaxInactiveDays)*24*time.Hour:
 		return "inactive"
 	}
 
 	quality := 1.0
-	if listHint.MatchString(c.FullName + " " + c.Description) {
+	if listHint.MatchString(Normalize(c.FullName + " " + c.Description)) {
 		quality *= 0.5
 		c.Flags = append(c.Flags, "list/resources rather than code")
 	}

@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var validRepoName = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 
 // GitHub represents the license as an object, or null for unlicensed repos.
 type apiRepository struct {
@@ -25,10 +28,11 @@ func (r apiRepository) repository() Repository {
 }
 
 func validFullName(name string) bool {
-	owner, repo, ok := strings.Cut(name, "/")
-	return ok && owner != "" && repo != "" && !strings.Contains(repo, "/") &&
-		owner != "." && owner != ".." && repo != "." && repo != ".." &&
-		!strings.ContainsAny(name, " \t\r\n\\?#%")
+	if !validRepoName.MatchString(name) {
+		return false
+	}
+	owner, repo, _ := strings.Cut(name, "/")
+	return owner != "." && owner != ".." && repo != "." && repo != ".."
 }
 
 func (c *Client) repoURL(name string) (string, error) {
@@ -40,7 +44,7 @@ func (c *Client) repoURL(name string) (string, error) {
 }
 
 func (c *Client) json(ctx context.Context, resource, target string, value any) error {
-	body, err := c.get(ctx, resource, target, jsonAccept, maxResponse)
+	body, err := c.get(ctx, resource, target, jsonAccept, maxResponse, true)
 	if err != nil {
 		return err
 	}
@@ -97,18 +101,18 @@ func (c *Client) Readme(ctx context.Context, fullName string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	body, err := c.get(ctx, "core", target+"/readme", "application/vnd.github.raw", maxReadme)
+	body, err := c.get(ctx, "core", target+"/readme", "application/vnd.github.raw", maxReadme, true)
 	return string(body), err
 }
 
-// RateLimit retrieves the core and search quotas from /rate_limit.
+// RateLimit retrieves the core and search quotas from /rate_limit (exempt from core quota).
 func (c *Client) RateLimit(ctx context.Context) (*RateLimitStatus, error) {
 	type quota struct {
 		Limit, Remaining int
 		Reset            int64
 	}
 	var data struct{ Resources struct{ Core, Search quota } }
-	if err := c.json(ctx, "core", c.baseURL+"/rate_limit", &data); err != nil {
+	if err := c.json(ctx, "", c.baseURL+"/rate_limit", &data); err != nil {
 		return nil, err
 	}
 	core, search := data.Resources.Core, data.Resources.Search
@@ -127,7 +131,7 @@ func (c *Client) Trending(ctx context.Context, language, since string) ([]Trendi
 		}
 		target += "/" + url.PathEscape(language)
 	}
-	body, err := c.get(ctx, "core", target+"?since="+url.QueryEscape(since), "text/html", maxResponse)
+	body, err := c.get(ctx, "trending", target+"?since="+url.QueryEscape(since), "text/html", maxResponse, false)
 	if err != nil {
 		return nil, err
 	}

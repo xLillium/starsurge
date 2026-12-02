@@ -57,4 +57,13 @@ func TestResolveTokenOffline(t *testing.T) {
 	if token, source := ResolveToken(t.Context()); token != "" || source != "" {
 		t.Error("expected empty result without gh")
 	}
+	wantArgs := []string{"auth", "token", "--hostname", "github.com"}
+	if len(ghTokenArgs) != len(wantArgs) {
+		t.Fatalf("ghTokenArgs = %v, want %v", ghTokenArgs, wantArgs)
+	}
+	for i := range wantArgs {
+		if ghTokenArgs[i] != wantArgs[i] {
+			t.Fatalf("ghTokenArgs[%d] = %q, want %q", i, ghTokenArgs[i], wantArgs[i])
+		}
+	}
 }

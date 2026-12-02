@@ -60,12 +60,26 @@ func WithSleep(sleep func(context.Context, time.Duration) error) Option {
 	return func(c *Client) { c.sleep = sleep }
 }
 
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) > 0 {
+		prev := via[0].URL
+		if req.URL.Scheme != prev.Scheme || !strings.EqualFold(req.URL.Host, prev.Host) {
+			req.Header.Del("Authorization")
+		}
+	}
+	return nil
+}
+
 // NewClient creates a GitHub client. An empty token uses anonymous access.
 func NewClient(token string, opts ...Option) *Client {
 	c := &Client{
 		token: token, baseURL: "https://api.github.com", trendingURL: "https://github.com/trending",
-		httpClient: &http.Client{Timeout: 30 * time.Second}, userAgent: "starsurge/dev",
-		maxRateWait: 65 * time.Second, now: time.Now, sleep: sleepContext, resetAt: make(map[string]time.Time),
+		httpClient: &http.Client{Timeout: 30 * time.Second, CheckRedirect: checkRedirect},
+		userAgent:  "starsurge/dev", maxRateWait: 65 * time.Second, now: time.Now,
+		sleep: sleepContext, resetAt: make(map[string]time.Time),
 	}
 	for _, opt := range opts {
 		opt(c)

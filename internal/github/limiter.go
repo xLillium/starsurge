@@ -50,6 +50,8 @@ func (c *Client) wait(ctx context.Context, resource string) error {
 	}
 }
 
+const maxRememberedReset = time.Hour
+
 func headerReset(h http.Header, now time.Time) time.Time {
 	var reset time.Time
 	if h.Get("X-RateLimit-Remaining") == "0" {
@@ -68,17 +70,22 @@ func headerReset(h http.Header, now time.Time) time.Time {
 			reset = retry
 		}
 	}
+	if capTime := now.Add(maxRememberedReset); reset.After(capTime) {
+		reset = capTime
+	}
 	return reset
 }
 
-func (c *Client) get(ctx context.Context, resource, target, accept string, limit int64) ([]byte, error) {
+func (c *Client) get(ctx context.Context, resource, target, accept string, limit int64, authenticated bool) ([]byte, error) {
 	for attempt := 0; ; attempt++ {
-		if err := c.wait(ctx, resource); err != nil {
-			return nil, err
+		if resource != "" {
+			if err := c.wait(ctx, resource); err != nil {
+				return nil, err
+			}
 		}
-		body, h, status, err := c.fetch(ctx, target, accept, limit, accept != "text/html")
+		body, h, status, err := c.fetch(ctx, target, accept, limit, authenticated)
 		exhausted := h.Get("X-RateLimit-Remaining") == "0"
-		if status == http.StatusOK && exhausted {
+		if status == http.StatusOK && exhausted && resource != "" {
 			c.remember(resource, headerReset(h, c.now()))
 		}
 		if err != nil {
@@ -88,12 +95,16 @@ func (c *Client) get(ctx context.Context, resource, target, accept string, limit
 		case http.StatusOK:
 			return body, nil
 		case http.StatusForbidden, http.StatusTooManyRequests:
+			isRateLimited := status == http.StatusTooManyRequests || exhausted || h.Get("Retry-After") != ""
+			if !isRateLimited {
+				return nil, statusError(status)
+			}
 			reset := headerReset(h, c.now())
-			if exhausted || h.Get("Retry-After") != "" {
+			if resource != "" && !reset.IsZero() {
 				c.remember(resource, reset)
-				if attempt == 0 {
-					continue
-				}
+			}
+			if attempt == 0 && (exhausted || h.Get("Retry-After") != "") {
+				continue
 			}
 			return nil, &RateLimitError{Resource: resource, ResetAt: reset}
 		default:

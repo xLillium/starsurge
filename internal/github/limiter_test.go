@@ -27,7 +27,6 @@ func TestRateLimitRetry(t *testing.T) {
 		{"403 retry date", 403, http.Header{"Retry-After": {start.Add(time.Second).Format(http.TimeFormat)}}, time.Second, time.Second, false, 2},
 		{"429 retry only once", 429, http.Header{"Retry-After": {"3"}}, 3 * time.Second, 4 * time.Second, true, 2},
 		{"429 long wait", 429, http.Header{"Retry-After": {"66"}}, 66 * time.Second, 65 * time.Second, false, 1},
-		{"403 no quota hint", 403, nil, 0, time.Second, true, 1},
 		{"429 no quota hint", 429, nil, 0, time.Second, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,5 +161,69 @@ func TestDefaultSleepAndResetExtension(t *testing.T) {
 	var rate *RateLimitError
 	if err := c.wait(t.Context(), "core"); !errors.As(err, &rate) || !rate.ResetAt.Equal(now.Add(time.Hour)) {
 		t.Fatalf("lost extended reset: %v", err)
+	}
+}
+
+func TestForbiddenWithoutQuotaHintIsNotRateLimit(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	_, err := c.Repo(t.Context(), "a/b")
+	if err == nil || errors.Is(err, ErrRateLimited) {
+		t.Fatalf("plain 403 must not be ErrRateLimited, got: %v", err)
+	}
+}
+
+func TestTrendingAndRateLimitIsolateFromCore(t *testing.T) {
+	now := time.Unix(1800000000, 0).UTC()
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/rate_limit":
+			fmt.Fprint(w, `{"resources":{"core":{"limit":5000,"remaining":0,"reset":1800003600},"search":{"limit":30,"remaining":30,"reset":1800000060}}}`)
+		case "/trending":
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			fmt.Fprint(w, `{"full_name":"a/b"}`)
+		}
+	}, WithClock(func() time.Time { return now }), WithMaxRateWait(time.Second))
+	// Trending 429 must not block core Repo or RateLimit.
+	if _, err := c.Trending(t.Context(), "", "daily"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("expected trending rate limit, got: %v", err)
+	}
+	if _, err := c.Repo(t.Context(), "a/b"); err != nil {
+		t.Fatalf("trending 429 poisoned core bucket: %v", err)
+	}
+	// Core exhaustion must not block /rate_limit.
+	c.remember("core", now.Add(10*time.Minute))
+	if status, err := c.RateLimit(t.Context()); err != nil || status.CoreLimit != 5000 {
+		t.Fatalf("core exhaustion blocked RateLimit: %+v, %v", status, err)
+	}
+	// Poisoned Retry-After is clamped to maxRememberedReset (1h).
+	clamped := headerReset(http.Header{"Retry-After": {"999999"}}, now)
+	if !clamped.Equal(now.Add(maxRememberedReset)) {
+		t.Fatalf("unclamped reset: %v", clamped)
+	}
+}
+
+func TestCheckRedirectStripsAuth(t *testing.T) {
+	orig, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.github.com/repos/a/b", nil)
+	same, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.github.com/repos/c/d", nil)
+	same.Header.Set("Authorization", "Bearer secret")
+	if err := checkRedirect(same, []*http.Request{orig}); err != nil || same.Header.Get("Authorization") == "" {
+		t.Fatalf("same-origin redirect stripped auth: %v", err)
+	}
+	downgrade, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.github.com/repos/c/d", nil)
+	downgrade.Header.Set("Authorization", "Bearer secret")
+	if err := checkRedirect(downgrade, []*http.Request{orig}); err != nil || downgrade.Header.Get("Authorization") != "" {
+		t.Fatalf("scheme downgrade kept auth: %v", err)
+	}
+	otherHost, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://evil.github.com/repos/c/d", nil)
+	otherHost.Header.Set("Authorization", "Bearer secret")
+	if err := checkRedirect(otherHost, []*http.Request{orig}); err != nil || otherHost.Header.Get("Authorization") != "" {
+		t.Fatalf("cross-host redirect kept auth: %v", err)
+	}
+	if err := checkRedirect(same, make([]*http.Request, 10)); err == nil {
+		t.Fatal("expected error after 10 redirects")
 	}
 }

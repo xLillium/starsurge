@@ -37,9 +37,15 @@ func TestRelevance(t *testing.T) {
 	if got := Normalize("AI---Agent_2"); got != " ai agent 2 " {
 		t.Fatalf("Normalize = %q", got)
 	}
+	if got := Normalize("  .net  "); got != " net " {
+		t.Fatalf("Normalize trimmed = %q", got)
+	}
+	if got := Normalize("?!"); got != " " {
+		t.Fatalf("Normalize empty = %q", got)
+	}
 	secondary := false
 	groups := []config.RelevanceGroup{
-		{Weight: 3, Words: []string{"ai", "AI", "model context protocol", "", "?!", "absent"}},
+		{Weight: 3, Words: []string{" ai ", "AI", "model context protocol", ".net", "", "?!", "absent"}},
 		{Weight: 2, Words: []string{"tools"}, Primary: &secondary},
 	}
 	c := Candidate{FullName: "main/container", Description: "tools", Readme: "ai"}
@@ -142,6 +148,13 @@ func TestExclusions(t *testing.T) {
 			}
 		})
 	}
+	// MaxInactiveDays == 0 disables the inactivity filter.
+	disabled := filters
+	disabled.MaxInactiveDays = 0
+	c := Candidate{Stars: 5, Description: "ai", PushedAt: &stale, Gain: 10}
+	if got := Evaluate(&c, disabled, rel, now); got != "" {
+		t.Errorf("MaxInactiveDays=0 excluded repo as %q", got)
+	}
 }
 
 func TestQualityPenalties(t *testing.T) {
@@ -157,6 +170,7 @@ func TestQualityPenalties(t *testing.T) {
 	}{
 		{"at fork threshold", "ai/code", "resourceful", "MIT", 300, 30, 4.985, nil},
 		{"list in name", "ai/AWESOME-code", "", "MIT", 300, 30, 2.493, []string{list}},
+		{"underscore list", "ai/awesome_agents", "", "MIT", 300, 30, 2.493, []string{list}},
 		{"low forks", "ai/code", "", "MIT", 300, 29, 2.991, []string{lowForks}},
 		{"fork exemption", "ai/code", "", "MIT", 299, 0, 4.99, nil},
 		{"blank license", "ai/code", "", "  ", 300, 30, 4.487, []string{unlicensed}},

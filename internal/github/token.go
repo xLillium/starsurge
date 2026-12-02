@@ -8,11 +8,15 @@ import (
 	"time"
 )
 
+var ghTokenArgs = []string{"auth", "token", "--hostname", "github.com"}
+
 // ResolveToken returns the first available token and its source ("GITHUB_TOKEN",
 // "GH_TOKEN", or "gh auth token"). Both strings are empty when discovery fails.
 func ResolveToken(ctx context.Context) (token, source string) {
 	return resolveToken(ctx, os.Getenv, func(ctx context.Context) ([]byte, error) {
-		return exec.CommandContext(ctx, "gh", "auth", "token").Output()
+		cmd := exec.CommandContext(ctx, "gh", ghTokenArgs...) // #nosec G204 -- constant argv
+		cmd.WaitDelay = 2 * time.Second
+		return cmd.Output()
 	})
 }
 
